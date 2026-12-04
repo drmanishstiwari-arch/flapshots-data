@@ -1,0 +1,32 @@
+# One-off announcement push to everyone who allowed notifications (new features, launches).
+# Run: GitHub > Actions > "Announcement" > Run workflow. dry_run yes = print only.
+name: Announcement
+on:
+  workflow_dispatch:
+    inputs:
+      heading: {description: 'Title', required: true}
+      text: {description: 'Message', required: true}
+      url: {description: 'Link opened on tap', required: true, default: 'https://flapshots.drmanishtiwari.com/'}
+      dry_run: {description: 'yes = print only', required: true, default: 'yes'}
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send
+        env:
+          ONESIGNAL_API_KEY: ${{ secrets.ONESIGNAL_API_KEY }}
+          H: ${{ github.event.inputs.heading }}
+          T: ${{ github.event.inputs.text }}
+          U: ${{ github.event.inputs.url }}
+          DRY: ${{ github.event.inputs.dry_run }}
+        run: |
+          python3 - <<'PY'
+          import json,os
+          b={"app_id":"4eea1fc3-55da-475f-a85a-13d71f85a8ef","included_segments":["Total Subscriptions"],
+             "headings":{"en":os.environ['H']},"contents":{"en":os.environ['T']},"url":os.environ['U'],
+             "web_push_topic":"announce","chrome_web_icon":"https://flapshots.drmanishtiwari.com/icon-192.png","ttl":2*86400}
+          json.dump(b,open('body.json','w')); print(json.dumps(b,indent=1,ensure_ascii=False))
+          PY
+          if [ "$DRY" = "yes" ]; then echo "Dry run: not sent"; exit 0; fi
+          if [ -z "$ONESIGNAL_API_KEY" ]; then echo "No ONESIGNAL_API_KEY secret"; exit 1; fi
+          curl -sS -X POST "https://api.onesignal.com/notifications?c=push" -H "Authorization: Key $ONESIGNAL_API_KEY" -H "Content-Type: application/json" --data @body.json
