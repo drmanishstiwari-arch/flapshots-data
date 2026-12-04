@@ -215,7 +215,12 @@ function notify_(p) {
   });
   if (res.getResponseCode() >= 300) Logger.log('OneSignal: ' + res.getContentText().slice(0, 300));
 }
-function testNotify() { CacheService.getScriptCache().remove('NT_onco'); notify_({ room: 'onco', uid: 'test', name: 'FlapShots', text: 'Test alert from OncoTalks', kind: 'text' }); }
+/* checks the OneSignal key without sending anything: lists the last notification */
+function checkOneSignal() {
+  const key = P().getProperty('ONESIGNAL_API_KEY'); if (!key) { Logger.log('ONESIGNAL_API_KEY is not set'); return; }
+  const r = UrlFetchApp.fetch('https://api.onesignal.com/notifications?app_id=4eea1fc3-55da-475f-a85a-13d71f85a8ef&limit=1', { headers: { Authorization: 'Key ' + key }, muteHttpExceptions: true });
+  Logger.log(r.getResponseCode() === 200 ? 'OneSignal key OK — message alerts are on' : 'OneSignal key problem: ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 200));
+}
 function saveFile_(room, f) {
   const mime = String(f.mime || '').toLowerCase();
   const isImg = IMG_TYPES.indexOf(mime) > -1, isDoc = DOC_TYPES.indexOf(mime) > -1;
