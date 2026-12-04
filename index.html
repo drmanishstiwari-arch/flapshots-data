@@ -476,6 +476,9 @@ button:focus-visible,a:focus-visible{outline:2px solid #5B8CFF;outline-offset:2p
 .hup .nm{min-width:0}.hup .nm b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hup .nm span{display:block;font-size:11.5px;color:var(--hb-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hud-ctx{flex:0 0 auto;display:flex;align-items:center;gap:8px;margin:0 8px;padding:8px 8px 8px 10px;border-radius:12px 12px 0 0;background:var(--hb-field);border-left:4px solid var(--hb-acc)}
 .hud-ctx div{flex:1;min-width:0}
+.hud-ctx .cth{flex:0 0 auto;width:40px;height:50px;object-fit:cover;border-radius:6px}
+.himg.hcpic{min-height:0}
+.himg.hcpic img{max-height:none;object-fit:contain}
 .hud-ctx b{display:block;font-size:12.5px;color:var(--hb-acc)}
 .hud-ctx span{display:block;font-size:13px;color:var(--hb-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hud-ctx button{flex:0 0 auto;border:0;background:none;color:var(--hb-dim);font-size:22px;line-height:1;width:32px;height:32px;cursor:pointer}
@@ -1831,6 +1834,30 @@ async function cardImage(c){
   x.textBaseline='alphabetic';await drawFooter(x,W,H);
   return toPNG(cv);
 }
+/* full card for OncoTalks: picture, headline, banner, the whole takeaway and the evidence line */
+async function cardImageFull(c){
+  const W=1080,AH=Math.round(W*310/400),tmp=document.createElement('canvas');tmp.width=W;tmp.height=3200;const x=tmp.getContext('2d');
+  try{await document.fonts.ready;}catch(e){}
+  x.fillStyle='#FFFDF8';x.fillRect(0,0,W,3200);
+  try{
+    if(c.img){const i=await loadImg(c.img);const sc=Math.min(W/i.width,AH/i.height),w=i.width*sc,h=i.height*sc;x.drawImage(i,(W-w)/2,(AH-h)/2,w,h);}
+    else{let str=art(c).replace('<svg ',`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${AH}" `);str=str.replace(/(<svg[^>]*>)/,'$1'+defsMarkup());x.drawImage(await svgImg(str),0,0,W,AH);}
+  }catch(e){x.fillStyle='#F6F2FF';x.fillRect(0,0,W,AH);}
+  const P=56;
+  const hd=fitLines(x,c.head,W-2*P,3,54,38,fs=>`800 ${fs}px Figtree, sans-serif`);
+  const bandH=hd.ls.length*hd.fs*1.25+70; x.fillStyle='#111113';x.fillRect(0,AH,W,bandH);
+  x.fillStyle='#FFFFFF';x.textBaseline='top';x.font=`800 ${hd.fs}px Figtree, sans-serif`;hd.ls.forEach((l,i)=>x.fillText(l,P,AH+35+i*hd.fs*1.25));
+  let y=AH+bandH; x.fillStyle='#FFFFFF';x.fillRect(0,y,W,3200-y); y+=30;
+  if(c.rib){const rb=fitLines(x,String(c.rib).replace(/[.\s]+$/,'')+'.',W-2*P,4,36,36,fs=>`700 ${fs}px Figtree, sans-serif`);
+    x.fillStyle='#C8304F';x.font=`700 ${rb.fs}px Figtree, sans-serif`;rb.ls.forEach((l,i)=>x.fillText(l,P,y+i*rb.fs*1.35));y+=rb.ls.length*rb.fs*1.35+22;}
+  if(c.take){const tk=fitLines(x,String(c.take),W-2*P,40,36,36,fs=>`500 ${fs}px Figtree, sans-serif`);
+    x.fillStyle='#2A2A2C';x.font=`500 ${tk.fs}px Figtree, sans-serif`;tk.ls.forEach((l,i)=>x.fillText(l,P,y+i*tk.fs*1.42));y+=tk.ls.length*tk.fs*1.42+20;}
+  const ev=[c.cat,c.ev].filter(Boolean).join(' · ');
+  if(ev){x.fillStyle='#6E6E73';x.font='600 28px Figtree, sans-serif';x.fillText(ev,P,y);y+=28*1.4;}
+  y=Math.ceil(y+30);const H=y+128,cv=document.createElement('canvas');cv.width=W;cv.height=H;const o=cv.getContext('2d');
+  o.drawImage(tmp,0,0,W,y,0,0,W,y);o.textBaseline='alphabetic';await drawFooter(o,W,H);
+  return toPNG(cv);
+}
 const TIPC={'--tp-ink2':'#4E6355','--tp-sage':'#A9C9AF','--tp-sage-d':'#7FA488','--tp-rose':'#F3C4C4','--tp-gold':'#E8C77A','--tp-glass':'#FFF6D9','--tp-metal':'#C3CEC6','--tp-ink':'#34433A'};
 async function tipImage(t){
   const W=1080,H=1350,cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d');
@@ -2894,7 +2921,7 @@ function hIcs(ev){
 /* ---- screen ---- */
 function hudOpen(room,opts={}){
   hs(); if(room&&HROOMS[room])H.room=room;
-  if(opts.card){H.card=opts.card;H.reply=null;}
+  if(opts.card){H.card=opts.card;H.reply=null;H.cardPic=null;try{H.cardPic=cardImageFull(opts.card).then(f=>{H.cardPicUrl&&URL.revokeObjectURL(H.cardPicUrl);H.cardPicUrl=URL.createObjectURL(f);hudCtx();return f;}).catch(()=>null);}catch(e){}}
   const el=$('huddle'); el.hidden=false;
   if(!H.open){H.open=true;try{history.pushState({hud:1},'');}catch(e){}}
   hudShell(); hudLoad(H.room); hudTimer(); track('huddle-open-'+H.room);
@@ -2937,8 +2964,8 @@ function hudGrow(){const tx=$('hu-tx');if(!tx)return;tx.style.height='auto';tx.s
 function hudCtx(){
   const box=$('hu-ctx');if(!box)return;let h='';
   if(H.reply){const p=H.reply;h=`<div class="hud-ctx"><div><b>Replying to ${esc(hMe(p)?'yourself':p.name)}</b><span>${esc(hShort(hSummary(p)))}</span></div><button data-x="reply" aria-label="Cancel reply">×</button></div>`;}
-  else if(H.card){h=`<div class="hud-ctx"><div><b>Discussing a FlapShots card</b><span>${esc(H.card.head||H.card.rib)}</span></div><button data-x="card" aria-label="Remove card">×</button></div>`;}
-  box.innerHTML=h; box.onclick=e=>{const x=e.target.closest('[data-x]');if(!x)return;if(x.dataset.x==='reply')H.reply=null;else H.card=null;hudCtx();hudGrow();};
+  else if(H.card){h=`<div class="hud-ctx">${H.cardPicUrl?`<img class="cth" src="${H.cardPicUrl}" alt="">`:''}<div><b>Discussing a FlapShots card</b><span>${esc(H.card.head||H.card.rib)}</span><span>The full card picture is sent with your message</span></div><button data-x="card" aria-label="Remove card">×</button></div>`;}
+  box.innerHTML=h; box.onclick=e=>{const x=e.target.closest('[data-x]');if(!x)return;if(x.dataset.x==='reply')H.reply=null;else{H.card=null;H.cardPic=null;}hudCtx();hudGrow();};
   hudGrow();
 }
 function hudInfo(){
@@ -3015,13 +3042,15 @@ function hMsg(p,prev){
   if(p.deleted)return `<div class="hm${me?' me':''}${cont?' cont':''}" data-id="${esc(p.id)}"><div class="hb del">${who}<span class="tx">🚫 This message was deleted</span>${tm}</div></div>`;
   let body='';
   if(p.replyTo){const o=(H.posts[H.room]||[]).find(x=>x.id===p.replyTo);body+=`<button class="hq" data-goto="${esc(p.replyTo)}"><b>${esc(o?(hMe(o)?'You':o.name):'Earlier message')}</b><span>${esc(o?(o.deleted?'Deleted message':hShort(hSummary(o))):'Tap to find it')}</span></button>`;}
+  const cardImg=p.card&&p.file&&p.file.img;
+  if(cardImg){const ar=p.file.w&&p.file.h?` style="aspect-ratio:${+p.file.w}/${+p.file.h}"`:'';body+=`<div class="himg hcpic" data-view="${esc(p.id)}"${ar}><img src="${esc(hImgUrl(p.file,1080))}" alt="FlapShots card: ${esc(p.card.head||'')}" loading="lazy"></div>`;}
   if(p.card){const c=byId(p.card.id);body+=`<button class="hcard" data-card="${esc(p.card.id)}"><span class="lf"><svg viewBox="0 0 120 120"><use href="#brandmark"/></svg></span><span><b>${esc(p.card.head||(c&&c.rib)||'FlapShots card')}</b><span>${esc((c&&c.cat)||p.card.cat||'FlapShots')} · tap to open the card</span></span></button>`;}
   if(p.event){const ev=p.event,past=(ev.end||ev.start)<new Date().toISOString().slice(0,10);
     body+=`<div class="hev${past?' past':''}">${p.file&&p.file.img?`<img class="pi" data-view="${esc(p.id)}" src="${esc(hImgUrl(p.file,900))}" alt="${esc(ev.title)} poster" loading="lazy">`:hCover(ev,p.id)}
      <div class="eb">${p.file&&p.file.img?`<b>${esc(ev.title)}</b>`:''}${ev.start?`<div class="ln">${HICON.events}<span>${esc(hDates(ev))}${past?' · over':''}</span></div>`:''}${ev.city||ev.venue?`<div class="ln">${HICON.where}<span>${esc([ev.venue,ev.city].filter(Boolean).join(', '))}</span></div>`:''}${ev.org?`<div class="ln">${HICON.org}<span>${esc(ev.org)}</span></div>`:''}
      <div class="ea">${ev.link?`<a class="k" href="${esc(ev.link)}" target="_blank" rel="noopener">Know more ↗</a>`:''}${ev.start&&!past?`<button class="c" data-ics="${esc(p.id)}">Add to calendar</button>`:''}</div></div></div>`;}
-  else if(p.file&&p.file.img){const ar=p.file.w&&p.file.h?` style="aspect-ratio:${+p.file.w}/${+p.file.h}"`:'';body+=`<div class="himg" data-view="${esc(p.id)}"${ar}><img src="${esc(hImgUrl(p.file,900))}" alt="Picture shared by ${esc(p.name)}" loading="lazy"></div>`;}
-  else if(p.file){body+=`<a class="hdoc" href="${esc(hFileUrl(p.file))}" target="_blank" rel="noopener"><span class="ic">PDF</span><span><b>${esc(p.file.name)}</b><span>${p.file.size?(p.file.size/1048576).toFixed(p.file.size>1048576?1:2)+' MB · ':''}Tap to open</span></span></a>`;}
+  else if(p.file&&p.file.img&&!cardImg){const ar=p.file.w&&p.file.h?` style="aspect-ratio:${+p.file.w}/${+p.file.h}"`:'';body+=`<div class="himg" data-view="${esc(p.id)}"${ar}><img src="${esc(hImgUrl(p.file,900))}" alt="Picture shared by ${esc(p.name)}" loading="lazy"></div>`;}
+  else if(p.file&&!p.file.img){body+=`<a class="hdoc" href="${esc(hFileUrl(p.file))}" target="_blank" rel="noopener"><span class="ic">PDF</span><span><b>${esc(p.file.name)}</b><span>${p.file.size?(p.file.size/1048576).toFixed(p.file.size>1048576?1:2)+' MB · ':''}Tap to open</span></span></a>`;}
   if(p.poll){const P=p.poll,mine=(P.voters&&P.voters[S.vid])||[],tot=Object.keys(P.voters||{}).length,max=Math.max(1,...P.counts);
     body+=`<div class="hpoll${P.multi?' multi':''}" data-poll="${esc(p.id)}"><div class="q">${esc(P.q)}</div><div class="sub">${P.multi?'Select one or more':'Select one'}</div>
      ${P.opts.map((o,i)=>`<button class="op" data-opt="${i}" aria-pressed="${mine.includes(i)}">${esc(o)}<em>${P.counts[i]}</em><span class="bar"><i style="width:${Math.round(P.counts[i]/max*100)}%"></i></span></button>`).join('')}
@@ -3126,12 +3155,16 @@ function hudBase(){
 /* ---- sending ---- */
 function hudSendText(){
   const tx=$('hu-tx'),text=tx.value.trim();if(!text&&!H.card)return;
-  hudNeedMember(()=>{hudSend({...hudBase(),text});tx.value='';hudGrow();});
+  hudNeedMember(async()=>{
+    const body={...hudBase(),text},pic=H.card&&H.cardPic;tx.value='';hudGrow();
+    if(pic){try{const f=await pic;if(f){const s=await hudShrink(f,2600);body.file={name:'flapshots-card.jpg',mime:'image/jpeg',b64:await hudB64(s.blob),w:s.w,h:s.h};URL.revokeObjectURL(s.url);}}catch(e){}}
+    H.cardPic=null;hudSend(body,'🃏 Sending card…');
+  });
 }
 async function hudSend(body,label){
   const room=body.room, tmp={id:'tmp'+Date.now(),room,ts:Date.now(),upd:0,uid:S.vid,name:body.name,role:body.role,where:body.where,text:body.text||'',pending:1,
     replyTo:body.replyTo||undefined,card:body.card||undefined,poll:body.poll?{...body.poll,counts:body.poll.opts.map(()=>0),voters:{}}:undefined,event:body.event||undefined};
-  if(body.file&&!body.event)tmp.text=(tmp.text?tmp.text+'\n':'')+(label||'Sending…');
+  if(body.file&&!body.event&&!body.card)tmp.text=(tmp.text?tmp.text+'\n':'')+(label||'Sending…');
   H.posts[room].push(tmp);H.reply=null;H.card=null;hudCtx();if(room===H.room)hudRender(true);
   try{const j=await hPost(body);const l=H.posts[room],i=l.findIndex(x=>x.id===tmp.id);if(i>=0)l.splice(i,1);hudMerge(room,[j.post]);S.hud.seen[room]=j.post.ts;persist();
     track('huddle-post-'+room+'-'+j.post.kind);}
@@ -3160,10 +3193,10 @@ function hudPlus(){
   });
 }
 function hudB64(blob){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(blob);});}
-async function hudShrink(file){
+async function hudShrink(file,M=1600){
   const url=URL.createObjectURL(file);
   try{const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=url;});
-    const M=1600,k=Math.min(1,M/Math.max(img.naturalWidth,img.naturalHeight)),w=Math.round(img.naturalWidth*k),h=Math.round(img.naturalHeight*k);
+    const k=Math.min(1,M/Math.max(img.naturalWidth,img.naturalHeight)),w=Math.round(img.naturalWidth*k),h=Math.round(img.naturalHeight*k);
     const cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').drawImage(img,0,0,w,h);
     const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.82));return {blob,w,h,url:URL.createObjectURL(blob)};}
   finally{URL.revokeObjectURL(url);}
