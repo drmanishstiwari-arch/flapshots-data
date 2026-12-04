@@ -27,6 +27,12 @@
  *   RETENTION_DAYS     empty = keep everything; 45 = keep 45 days (events are kept until their end date)
  *   GEMINI_API_KEY     optional — free key from aistudio.google.com; gives a written AI summary instead of the built-in digest
  *   GEMINI_MODEL       optional, default gemini-2.5-flash
+ *   ONESIGNAL_API_KEY  needed for message alerts — OneSignal > Settings > Keys & IDs > App API key (same key as the GitHub secret)
+ *
+ * Message alerts (like WhatsApp): every new post sends a push to all FlapShots subscribers except the sender
+ * and readers who turned "Message alerts" off in OncoTalks (app tags v = visitor id, talks = on/off).
+ * Each room's alert replaces the previous one in the tray; within 45 s of an alert, further posts in that room
+ * are counted and folded into the next alert ("+3 more") so a busy discussion doesn't buzz phones nonstop.
  */
 
 const ROOMS = ['events', 'onco', 'recon'];
@@ -179,9 +185,37 @@ function post_(b) {
       file ? JSON.stringify(file) : '', clean_(b.replyTo, 40), poll ? JSON.stringify(poll) : '', poll ? '{}' : '', event ? JSON.stringify(event) : '', card ? JSON.stringify(card) : '', 0];
     sheet_().appendRow(row);
     rate.put(rk, String(used + 1), 3600); bust_(room);
-    return { post: pub_(row) };
+    const out = pub_(row);
+    try { notify_(out); } catch (e) { Logger.log('notify failed: ' + e); }
+    return { post: out };
   } finally { lock.releaseLock(); }
 }
+
+/* ---------- message alerts (OneSignal web push) ---------- */
+function notify_(p) {
+  const key = P().getProperty('ONESIGNAL_API_KEY'); if (!key || P().getProperty('MUTE')) return;
+  const c = CacheService.getScriptCache(), last = +(c.get('NT_' + p.room) || 0), held = +(c.get('NH_' + p.room) || 0);
+  if (Date.now() - last < 45000) { c.put('NH_' + p.room, String(held + 1), 3600); return; }
+  c.put('NT_' + p.room, String(Date.now()), 3600); c.put('NH_' + p.room, '0', 3600);
+  const first = String(p.name || 'A colleague');
+  let body = p.text || (p.event ? '📅 ' + p.event.title + (p.event.start ? ' · ' + p.event.start : '') : '') ||
+    (p.poll ? '📊 Poll: ' + p.poll.q : '') || (p.card ? '🃏 ' + p.card.head : '') || (p.file ? (p.file.img ? '📷 Photo' : '📄 ' + p.file.name) : '');
+  if (p.card && p.text) body = p.text + ' · 🃏 ' + p.card.head;
+  body = short_(body).slice(0, 140);
+  if (held) body += ' (+' + held + ' more)';
+  const head = p.kind === 'event' ? 'New event in OncoTalks' : first + ' · OncoTalks ' + ROOM_NAME[p.room];
+  const filters = [{ field: 'tag', key: 'talks', relation: '!=', value: 'off' }];
+  if (p.uid) filters.push({ field: 'tag', key: 'v', relation: '!=', value: String(p.uid) });
+  const res = UrlFetchApp.fetch('https://api.onesignal.com/notifications?c=push', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { Authorization: 'Key ' + key },
+    payload: JSON.stringify({ app_id: '4eea1fc3-55da-475f-a85a-13d71f85a8ef', filters: filters,
+      headings: { en: head }, contents: { en: body || 'New message' },
+      url: 'https://flapshots.drmanishtiwari.com/?huddle=' + p.room + '&src=talks',
+      web_push_topic: 'talks-' + p.room, chrome_web_icon: 'https://flapshots.drmanishtiwari.com/icon-192.png', ttl: 86400 })
+  });
+  if (res.getResponseCode() >= 300) Logger.log('OneSignal: ' + res.getContentText().slice(0, 300));
+}
+function testNotify() { CacheService.getScriptCache().remove('NT_onco'); notify_({ room: 'onco', uid: 'test', name: 'FlapShots', text: 'Test alert from OncoTalks', kind: 'text' }); }
 function saveFile_(room, f) {
   const mime = String(f.mime || '').toLowerCase();
   const isImg = IMG_TYPES.indexOf(mime) > -1, isDoc = DOC_TYPES.indexOf(mime) > -1;
@@ -337,6 +371,7 @@ function seedEvents() {
     { text: '4th Indian Cancer Congress (ICC 4.0), "Indian Oncology: Global Reach", jointly by ISMPO, ISO, AROI and IASO. Abstracts need registration first.', event: { title: 'Indian Cancer Congress 2027', start: '2027-09-30', end: '2027-10-03', city: 'Chennai', venue: 'Chennai Trade Centre', org: 'ISMPO · ISO · AROI · IASO', link: 'https://icc2027.in/registration.html', cover: 'sage' } },
     { text: '27th International Conference on Oral and Maxillofacial Surgery. Pre-conference 13 Oct; scientific programme 14–17 Oct.', event: { title: 'ICOMS 2027', start: '2027-10-14', end: '2027-10-17', city: 'Berlin, Germany', venue: 'JW Marriott Hotel Berlin', org: 'IAOMS', link: 'https://icoms.joynconference.com/conference/home', cover: 'lilac' } }
   ];
-  evs.forEach(e => post_(Object.assign({}, base, e)));
+  P().setProperty('MUTE', '1');
+  try { evs.forEach(e => post_(Object.assign({}, base, e))); } finally { P().deleteProperty('MUTE'); }
   P().setProperty('SEEDED', '1');
 }

@@ -2128,7 +2128,7 @@ function swipeTag(){const d=istDay();if(swipeDay===d)return;try{if(window.OneSig
 function pushTags(){
   try{if(!window.OneSignal||!OneSignal.User)return;
     const t={member:S.profile?'yes':'no',installed:isStandalone()||(S.a2hs||{}).done?'yes':'no',ios:isIOS()?'yes':'no',
-      d:String(istDay()),nudge:S.nudge===false?'off':'on'};
+      d:String(istDay()),nudge:S.nudge===false?'off':'on',v:String(S.vid||''),talks:(S.hud&&S.hud.alerts===false)?'off':'on'};
     if((S.days||{})[todayKey()]){t.s=String(istDay());swipeDay=istDay();}
     tagDay=istDay();
     if(S.profile){t.role=String(S.profile.role||'').slice(0,40);t.focus=String(S.profile.focus||'').slice(0,20);}
@@ -2946,9 +2946,12 @@ function hudInfo(){
   const sh=openSheet(`<h3>${esc(R.n)} · FlapShots ${esc(HUDDLE.name)}</h3>
    <p>${esc(R.d)}. Every registered FlapShots member can read and post here.</p>
    <p><b>House rules</b><br>• Be kind and professional; disagree with ideas, not people.<br>• Never post patient names, faces, hospital numbers or anything that identifies a patient. Crop and anonymise pictures, and post only with the patient's consent.<br>• This is peer discussion, not medical advice, and not for emergencies.<br>• Long-press a message to reply, copy, email the colleague (if they allow it) or delete your own post.</p>
-   <p>A summary of each room's day is posted at about 9 pm. Posts, pictures and files are stored in FlapShots' Google Drive and may be removed after 45 days.</p>
-   <div class="grid"><button id="hi-mail">${hs().shareEmail?'Colleagues can email me: on':'Let colleagues email me: off'}</button>${hAdmin()?'<button id="hi-sum">Post today\'s summary now (admin)</button><button id="hi-adm">Admin mode: on · turn off</button>':''}</div>`);
+   <p>With notifications allowed, you get an alert when a colleague posts (turn it off below). A summary of each room's day is posted at about 9 pm. Posts, pictures and files are stored in FlapShots' Google Drive and may be removed after 45 days.</p>
+   <div class="grid"><button id="hi-alert">${hs().alerts===false?'Message alerts: off · turn on':'Message alerts: on · turn off'}</button><button id="hi-mail">${hs().shareEmail?'Colleagues can email me: on':'Let colleagues email me: off'}</button>${hAdmin()?'<button id="hi-sum">Post today\'s summary now (admin)</button><button id="hi-adm">Admin mode: on · turn off</button>':''}</div>`);
   sh.querySelector('#hi-mail').onclick=()=>{closeSheet();hudEmailPref(true);};
+  sh.querySelector('#hi-alert').onclick=()=>{const on=hs().alerts===false;S.hud.alerts=on;persist();try{pushTags();}catch(e){}closeSheet();
+    if(on&&window.Notification&&Notification.permission!=='granted'&&typeof askPush==='function')askPush();
+    toast(on?'You will get an alert when colleagues post':'Message alerts off');track('huddle-alerts-'+(on?'on':'off'));};
   const s=sh.querySelector('#hi-sum'); s&&(s.onclick=async()=>{s.textContent='Posting…';try{await hPost({a:'summary',admin:hs().admin});closeSheet();toast('Summary posted');hudLoad(H.room,true);}catch(e){toast(e.message);}});
   const a=sh.querySelector('#hi-adm'); a&&(a.onclick=()=>{delete S.hud.admin;persist();closeSheet();toast('Admin mode off on this device');hudShell();hudRender();});
 }
