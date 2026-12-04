@@ -2811,7 +2811,7 @@ async function refreshLive(){
    (HUDDLE.api). Members are identified by this device's visitor id (S.vid) and a private device token (S.hud.tok),
    so only the author (on the same device) or the admin can delete a post. The admin key is set once by opening
    ?huddleadmin=<key>. At ~9 pm IST the script posts a summary of each room's day. */
-const HUDDLE={api:window.__HUD_API||'',name:'OncoTalks',pollMs:12e3,metaMs:180e3};
+const HUDDLE={api:window.__HUD_API||'https://script.google.com/macros/s/AKfycby6Pgtf33mnLbn95z4_voYTGd6nmOgv6SFMgk0Qm6sQF7uNEcjMw1-sR7g3_8kgqcPkww/exec',name:'OncoTalks',pollMs:12e3,metaMs:180e3};
 const HROOMS={events:{n:'Events',d:'Conferences, CMEs and workshops',pin:'Share upcoming conferences, CMEs and workshops. Tap ⊕ → Event.'},
   onco:{n:'Onco',d:'Oral and head & neck oncology',pin:'Be kind. No patient names, faces or IDs. Not for emergencies.'},
   recon:{n:'Recon',d:'Microvascular and reconstructive surgery',pin:'Be kind. No patient names, faces or IDs. Not for emergencies.'}};
