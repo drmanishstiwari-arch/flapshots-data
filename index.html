@@ -1955,6 +1955,7 @@ function goalSheet(g,st){
 }
 /* Refill signal: when a registered reader has 50 or fewer unread live cards left, log one 'refill' row in the members sheet (once per library size) so the content pipeline adds 20 more cards. */ function maybeRefill(){try{const n=liveCards.length;if(!n||!S.profile||S.refillAt===n)return;const seen=new Set(S.seen),left=liveCards.filter(c=>!seen.has(c.id)).length;if(left>50)return;S.refillAt=n;persist();track('refill');sendSignup('refill');}catch(e){}} function onSeen(){
   const k=todayKey();S.days[k]=(S.days[k]||0)+1;persist();updateGoal();
+  swipeTag();
   if(S.days[k]===S.goal){playChime();setTimeout(()=>goalSheet(S.goal,streak()),700);}
   syncSoon();
   setTimeout(maybeRefill,1700);setTimeout(maybeA2HS,600);
@@ -1982,11 +1983,14 @@ if(pushOK())addEventListener('load',()=>setTimeout(loadOneSignal,1500));
 /* tags let OneSignal remind only guests to join, and only browser users to install;
    d = IST day number of the last visit and nudge = on/off drive the evening "not opened today" reminder (nudges.yml) */
 const istDay=()=>Math.floor((Date.now()+19800e3)/864e5);
-let tagDay=0;
+let tagDay=0, swipeDay=0;
+/* s = IST day of the last card read: the midday and evening reminders go only to readers with no swipes today */
+function swipeTag(){const d=istDay();if(swipeDay===d)return;try{if(window.OneSignal&&OneSignal.User){OneSignal.User.addTag('s',String(d));swipeDay=d;}}catch(e){}}
 function pushTags(){
   try{if(!window.OneSignal||!OneSignal.User)return;
     const t={member:S.profile?'yes':'no',installed:isStandalone()||(S.a2hs||{}).done?'yes':'no',ios:isIOS()?'yes':'no',
       d:String(istDay()),nudge:S.nudge===false?'off':'on'};
+    if((S.days||{})[todayKey()]){t.s=String(istDay());swipeDay=istDay();}
     tagDay=istDay();
     if(S.profile){t.role=String(S.profile.role||'').slice(0,40);t.focus=String(S.profile.focus||'').slice(0,20);}
     OneSignal.User.addTags(t);}catch(e){}
