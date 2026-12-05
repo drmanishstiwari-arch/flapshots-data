@@ -147,10 +147,6 @@ button:focus-visible,a:focus-visible{outline:2px solid #5B8CFF;outline-offset:2p
 @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .copy{position:absolute;bottom:calc(20px + env(safe-area-inset-bottom,0px));font:500 12px var(--f-body);color:rgb(255 225 214 / .7);letter-spacing:.02em}
 .run .copy{animation:rise .6s 3.2s ease-out both}
-.tapgo{position:absolute;bottom:calc(64px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:10px;background:linear-gradient(135deg,#D9493A,#C42E52);color:#fff;border:0;border-radius:999px;padding:14px 26px;font:800 16px var(--f-body);cursor:pointer;box-shadow:0 10px 30px rgb(240 71 110 / .45);animation:tappulse 1.6s ease-in-out infinite}
-.tapgo svg{width:18px;height:18px;fill:currentColor}
-@keyframes tappulse{0%,100%{transform:scale(1);box-shadow:0 10px 30px rgb(240 71 110 / .45)}50%{transform:scale(1.06);box-shadow:0 10px 44px rgb(240 71 110 / .75)}}
-.run .tapgo{display:none}
 .a2hs{display:flex;gap:14px;align-items:center}.a2hs svg{width:58px;height:58px;flex:0 0 auto;border-radius:14px}.a2hs div{display:flex;flex-direction:column;gap:4px}.a2steps{color:var(--ink)!important}.obnote{margin:6px 0 0;font-size:13px;opacity:.75;text-align:center}
 .pickbar{display:flex;justify-content:flex-end;margin:4px 0 -2px}.selall{border:1px solid rgb(255 255 255 / .35);background:transparent;color:#FFB9A8;font:700 13.5px var(--f-body);padding:7px 14px;border-radius:999px;cursor:pointer}
 .ios-guide{display:flex;flex-direction:column;gap:12px}
@@ -562,7 +558,6 @@ button:focus-visible,a:focus-visible{outline:2px solid #5B8CFF;outline-offset:2p
       <path class="ped" d="M62 94 C61 104 53 109 44 110" stroke="#2E5FD8" stroke-width="3.6" fill="none" stroke-linecap="round"/></svg></div>
   <div class="word" id="word" aria-label="flapshots"></div>
   <div class="tag">Head &amp; neck evidence, one swipe at a time</div>
-  <button class="tapgo" id="tapgo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>Tap to start</button>
   <div class="copy">© 2026 Dr Manish S. Tiwari. All rights reserved.</div>
 </div>
 
@@ -2007,11 +2002,11 @@ const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 })();
 let splashT, splashDone=false, started=false;
 const SPLASH_MS=5200;
-/* The intro waits on a "Tap to start" screen (logo breathing, leaf swaying). The tap starts the full animation and the
-   jingle together; phones only allow sound after a tap. With no tap it moves on by itself after 12 seconds. */
+/* The intro plays straight away when the app opens (no "Tap to start" screen). A tap skips the rest of it.
+   Phones do not allow sound without a tap, so the jingle plays only where the browser allows it. */
 function startIntro(withSound){
   if(splashDone)return;
-  if(started){endSplash();return;} /* a second tap skips the rest of the intro */
+  if(started){endSplash();return;} /* a second call (a tap) skips the rest of the intro */
   started=true;
   clearTimeout(splashT);splashT=setTimeout(endSplash,SPLASH_MS); /* set the exit timer first, so sound problems can never block the app */
   const sp=$('splash');sp.classList.remove('run');void sp.offsetWidth;sp.classList.add('run');
@@ -2020,12 +2015,12 @@ function startIntro(withSound){
 function replaySplash(){const sp=$('splash');splashDone=false;started=false;sp.hidden=false;sp.classList.remove('out','run');startIntro(true);}
 function endSplash(){if(splashDone)return;splashDone=true;window.__fsBooted=1;clearTimeout(splashT);$('splash').classList.add('out');setTimeout(()=>$('splash').hidden=true,600);try{boot();}catch(e){setTimeout(()=>{throw e;});}}
 window.__fsEnd=endSplash;
-splashT=setTimeout(()=>{if(!started)endSplash();},12000);
 let lastTap=0;
-['click','touchend'].forEach(ev=>$('splash').addEventListener(ev,e=>{e.preventDefault();const t=Date.now();if(t-lastTap<400)return;lastTap=t;startIntro(true);},{passive:false}));
-document.addEventListener('keydown',e=>{if(!started&&!splashDone&&(e.key==='Enter'||e.key===' '))startIntro(true);});
-/* desktop browsers that allow sound start straight away */
-setTimeout(()=>{try{const au=introAudio();if(!au)return;const pr=au.play();if(pr&&pr.then)pr.then(()=>{if(!started)startIntro(false);}).catch(()=>{});}catch(e){}},300);
+['click','touchend'].forEach(ev=>$('splash').addEventListener(ev,e=>{e.preventDefault();const t=Date.now();if(t-lastTap<400)return;lastTap=t;if(started)endSplash();},{passive:false}));
+document.addEventListener('keydown',e=>{if(started&&!splashDone&&(e.key==='Enter'||e.key===' '||e.key==='Escape'))endSplash();});
+startIntro(false);
+/* where the browser allows sound without a tap (most desktops), add the jingle */
+setTimeout(()=>{try{const au=introAudio();if(!au||splashDone)return;const pr=au.play();if(pr&&pr.catch)pr.catch(()=>{});}catch(e){}},300);
 /* brand jingle, synthesised in the browser: whoosh, rising bell arpeggio, sparkle chord */
 let AC=null;
 function ac(){const A=window.AudioContext||window.webkitAudioContext;if(!A)return null;AC=AC||new A();if(AC.state==='suspended')AC.resume();return AC;}
