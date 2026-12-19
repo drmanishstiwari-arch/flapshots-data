@@ -1101,7 +1101,7 @@ function charSVG(o,cx,cy){
   else if(k==='dna'){let a='',b='',r='';for(let y=-40;y<=40;y+=4){const x=15*Math.sin(y/40*Math.PI*1.5);a+=(y===-40?'M':'L')+x.toFixed(1)+' '+y;b+=(y===-40?'M':'L')+(-x).toFixed(1)+' '+y;if((y+40)%8===0&&Math.abs(y)>18)r+=`M${x.toFixed(1)} ${y}L${(-x).toFixed(1)} ${y}`;}
     g=`<path d="${r}" stroke="${INK}" stroke-width="2.2" opacity=".45"/><path d="${a}" fill="none" stroke="${INK}" stroke-width="8" stroke-linecap="round"/><path d="${a}" fill="none" stroke="#E86A9C" stroke-width="5" stroke-linecap="round"/><path d="${b}" fill="none" stroke="${INK}" stroke-width="8" stroke-linecap="round"/><path d="${b}" fill="none" stroke="#5C88DE" stroke-width="5" stroke-linecap="round"/><circle r="18" fill="url(#g-white)" ${sw}/>`;
     g+=`<g transform="scale(.78)">${face(0,-2,m)}</g>`;faceY=null;noLimbs=true;shadowY=46;}
-  else if(k==='screen'){const W=62*(o.w||1);g=`<rect x="${-W/2}" y="-28" width="${W}" height="48" rx="8" fill="url(#g-screen)" ${sw}/><rect x="${-W/2+5}" y="-23" width="${W-10}" height="38" rx="5" fill="#141824"/><text y="4" text-anchor="middle" font-family="Gaegu, cursive" font-weight="700" font-size="${o.t.length>6?15:21}" fill="#8EF5B4">${esc(o.t)}</text><path d="M-6 20 L-12 32 M6 20 L12 32" stroke="${INK}" stroke-width="3" stroke-linecap="round"/><rect x="-16" y="30" width="32" height="5" rx="2.5" fill="${INK}"/>`;noLimbs=true;faceY=null;shadowY=38;}
+  else if(k==='screen'){const W=62*(o.w||1), t=String(o.t||'✓');g=`<rect x="${-W/2}" y="-28" width="${W}" height="48" rx="8" fill="url(#g-screen)" ${sw}/><rect x="${-W/2+5}" y="-23" width="${W-10}" height="38" rx="5" fill="#141824"/><text y="4" text-anchor="middle" font-family="Gaegu, cursive" font-weight="700" font-size="${t.length>6?15:21}" fill="#8EF5B4">${esc(t)}</text><path d="M-6 20 L-12 32 M6 20 L12 32" stroke="${INK}" stroke-width="3" stroke-linecap="round"/><rect x="-16" y="30" width="32" height="5" rx="2.5" fill="${INK}"/>`;noLimbs=true;faceY=null;shadowY=38;}
   let out=`<ellipse cy="${shadowY}" rx="${k==='vessel'?40:26}" ry="4.5" fill="${INK}" opacity=".12"/>`;
   if(!noLimbs&&w){const L=limbs(m,w,bottom,fill);out+=L.legs+`<g filter="url(#fsh)">${g}${faceY!==null?face(0,faceY,m):''}</g>`+L.arms;}
   else out+=`<g filter="url(#fsh)">${g}${faceY!==null&&faceY!==undefined?face(k==='vessel'?-4:0,faceY,m):''}</g>`;
@@ -1190,7 +1190,9 @@ function tableArt(c){
 }
 /* a real illustration (manish & moni collective), shown as a picture */
 function imgArt(c){return `<img class="imgart" src="${esc(c.img)}" alt="${esc(c.alt||c.head)}" loading="lazy" decoding="async"><span class="imgcred">Illustration: manish &amp; moni</span>`;}
-const art=c=>c.img?imgArt(c):c.fig?figArt(c):c.scene?sceneArt(c):c.panels?panelsArt(c):autoArt(c);
+const artRaw=c=>c.img?imgArt(c):c.fig?figArt(c):c.scene?sceneArt(c):c.panels?panelsArt(c):autoArt(c);
+/* one faulty card must never blank the feed: fall back to the automatic cartoon, then to no picture */
+const art=c=>{try{return artRaw(c);}catch(e){try{return autoArt(c);}catch(e2){return '';}}};
 
 /* ---------- state ---------- */
 const H4=4*3600e3, slotNow=()=>Math.floor(Date.now()/H4);
@@ -1268,7 +1270,8 @@ let io, seenTimer={};
 /* Cards are rendered in batches as you swipe, not all at once: with 250+ cards the full feed froze phones after the intro. */
 const BATCH=20, OLD_KEEP=20;
 let items=[], itemPos=0, doneN=0;
-function itemHTML(it){if(it.k==='invite')return inviteHTML();return it.k==='card'?cardHTML(it.c):it.k==='tip'?tipHTML(it.t):it.k==='note'?noteHTML():joinHTML();}
+function itemHTML(it){try{return itemRaw(it);}catch(e){console.warn('FlapShots: skipped a faulty card',it&&it.c&&it.c.id,e);return '';}}
+function itemRaw(it){if(it.k==='invite')return inviteHTML();return it.k==='card'?cardHTML(it.c):it.k==='tip'?tipHTML(it.t):it.k==='note'?noteHTML():joinHTML();}
 function renderMore(n=BATCH){
   if(itemPos>=items.length)return false;
   const chunk=items.slice(itemPos,itemPos+n); itemPos+=chunk.length;
